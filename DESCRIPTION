@@ -1,0 +1,16 @@
+Name: mosekopt
+Version: 0.1.0
+Date: 2026-11-26
+Author: Richard Y. Zhang
+Maintainer: Richard Y. Zhang
+Title: MOSEK interface (mosekopt) for GNU Octave
+Description: A MEX implementation of MOSEK's MATLAB function mosekopt on top of the
+ MOSEK C API, so that MOSEK can be used from GNU Octave. Supports linear, quadratic,
+ conic (quadratic, rotated quadratic, exponential, power), semidefinite and mixed-integer
+ problems, and returns results in the same structure as MATLAB's mosekopt, so YALMIP
+ (sdpsettings('solver','mosek')) and existing mosekopt code run unchanged. Requires a
+ MOSEK installation (version 10 or later) and license.
+Depends: octave (>= 6.0.0)
+Categories: Optimization
+License: GPL-3.0-or-later (with an additional permission to link with MOSEK; see LICENSE-EXCEPTION)
+Url: https://github.com/ryz-codes/mosek-octave
