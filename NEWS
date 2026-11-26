@@ -1,5 +1,9 @@
 Summary of important user-visible changes for mosekopt 0.1.0:
 -------------------------------------------------------------
 
- ** First release: mosekopt for GNU Octave on the MOSEK C API (LP, QP, conic, SDP, MIP),
-    compatible with YALMIP and MATLAB-style mosekopt code. Tested with MOSEK 11.2.
+ ** First release: mosekopt for GNU Octave on the MOSEK C API (MOSEK >= 10), following the
+    mosekopt reference of MOSEK 11: all commands except the deprecated toconic, LP/QP/QCQP,
+    conic (all domains), SDP (incl. barf), MIP, read/write, status keys, sensitivity analysis,
+    primal repair, warm starts, callbacks, remote optimization, the full symbcon table, and the
+    helper functions msklpopt, mskqpopt, mskoptimset, mskoptimget. Optimization Toolbox
+    compatible linprog, quadprog, intlinprog, lsqlin and lsqnonneg via mosek_optim_compat().
