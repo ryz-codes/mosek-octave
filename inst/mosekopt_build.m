@@ -14,19 +14,18 @@
 ## (e.g.@: @file{/opt/mosek/11.2/tools/platform/linux64x86}).
 ##
 ## Without @var{mosek}, MOSEK is looked for in this order: the environment variable
-## @env{MOSEK_PLATFORM} (a platform directory), then @env{MOSEK_HOME}, @file{~/mosek} and
-## @file{/opt/mosek} (each a MOSEK root; the newest version found is used).
+## @env{MOSEK_PLATFORM} (a platform directory), then @env{MOSEK_HOME}, @file{~/mosek},
+## @file{/opt/mosek} and, on Windows, @file{%USERPROFILE%\mosek} and
+## @file{C:\Program Files\Mosek} (each a MOSEK root; the newest version found is used).
 ##
 ## The MEX file is written to a directory specific to this Octave version: next to this
 ## file if that is writable, otherwise under @file{$XDG_CACHE_HOME/mosekopt-octave}
-## (default @file{~/.cache/mosekopt-octave}).  Returns the path of the MEX file.
+## (default @file{~/.cache/mosekopt-octave}, or @file{%LOCALAPPDATA%\mosekopt-octave} on
+## Windows).  Returns the path of the MEX file.
 ## @seealso{mosekopt}
 ## @end deftypefn
 
 function mexfile = mosekopt_build (mosek)
-  if (ispc ())
-    error ("mosekopt_build: Windows is not supported yet");
-  endif
   if (nargin < 1)
     mosek = "";
   endif
@@ -56,17 +55,29 @@ function mexfile = mosekopt_build (mosek)
   unwind_protect
     write_symbcon (fullfile (incdir, "mosek.h"), fullfile (tmp, "symbcon.h"));
     tmpmex = fullfile (tmp, "__mosekopt__.mex");
-    args = {"--mex", "-O2", ["-I" tmp], ["-I" incdir], srcfile, "-o", tmpmex, ...
-            ["-L" libdir], "-lmosek64", ["-Wl,-rpath," libdir]};
+    args = [{"--mex", "-O2", ["-I" tmp], ["-I" incdir], srcfile, "-o", tmpmex, ["-L" libdir]}, ...
+            link_flags(libdir)];
     [out, status] = mkoctfile (args{:});
     if (status != 0 || ! exist (tmpmex, "file"))
       error ("mosekopt_build: compilation failed:\n%s", out);
     endif
     mexfile = fullfile (outdir, "__mosekopt__.mex");
+    if (ispc ())
+      ## no rpath on Windows: mosekopt puts this directory on PATH before loading the MEX
+      fid = fopen (fullfile (tmp, "mosek_bin.txt"), "w");
+      fprintf (fid, "%s\n", libdir);
+      fclose (fid);
+      [~, ~] = rename (fullfile (tmp, "mosek_bin.txt"), fullfile (outdir, "mosek_bin.txt"));
+      __mosekopt_winpath__ (outdir);
+      if (exist (mexfile, "file"))
+        [~, ~] = unlink (mexfile);   # Windows cannot rename over an existing file
+      endif
+    endif
     ## rename into place, so that a concurrent session never sees a half-written file
     [ok, msg] = rename (tmpmex, mexfile);
     if (ok != 0)
-      error ("mosekopt_build: cannot write %s: %s", mexfile, msg);
+      error (["mosekopt_build: cannot write %s: %s\n" ...
+              "(If it is in use, restart Octave and run mosekopt_build again.)"], mexfile, msg);
     endif
   unwind_protect_cleanup
     confirm_recursive_rmdir (false, "local");
@@ -97,6 +108,10 @@ function plat = find_mosek_platform (mosek)
     return;
   endif
   roots = {getenv("MOSEK_HOME"), fullfile(getenv("HOME"), "mosek"), "/opt/mosek"};
+  if (ispc ())
+    roots = [roots, {fullfile(getenv("USERPROFILE"), "mosek"), ...
+                     fullfile(getenv("ProgramFiles"), "Mosek")}];
+  endif
   for k = 1:numel (roots)
     if (! isempty (roots{k}))
       plat = platform_in (roots{k});
@@ -118,8 +133,11 @@ function plat = platform_in (d)
     plat = d;
     return;
   endif
-  cands = [glob(fullfile(d, "tools", "platform", "*")); ...
-           glob(fullfile(d, "*", "tools", "platform", "*"))];
+  cands = subdirs (fullfile (d, "tools", "platform"));
+  vers = subdirs (d);
+  for k = 1:numel (vers)
+    cands = [cands, subdirs(fullfile (vers{k}, "tools", "platform"))];
+  endfor
   cands = cands(cellfun (@(c) exist (fullfile (c, "h", "mosek.h"), "file") > 0, cands));
   if (isempty (cands))
     return;
@@ -136,6 +154,37 @@ function plat = platform_in (d)
   endfor
   [~, i] = sortrows (keys);
   plat = cands{i(end)};
+endfunction
+
+function c = subdirs (d)
+  c = {};
+  if (! exist (d, "dir"))
+    return;
+  endif
+  e = dir (d);
+  e = e([e.isdir] & ! ismember ({e.name}, {".", ".."}));
+  if (! isempty (e))
+    c = cellfun (@(n) fullfile (d, n), {e.name}, "UniformOutput", false);
+  endif
+endfunction
+
+## linker flags for libmosek in libdir
+function f = link_flags (libdir)
+  if (ispc ())
+    ## MOSEK ships a MinGW import library libmosek64_<major>_<minor>.a next to the DLL
+    a = dir (fullfile (libdir, "libmosek64_*.a"));
+    if (isempty (a))
+      d = dir (fullfile (libdir, "mosek64_*.dll"));
+      if (isempty (d))
+        error ("mosekopt_build: no libmosek64_*.a or mosek64_*.dll in %s", libdir);
+      endif
+      f = {fullfile(libdir, d(end).name)};   # MinGW can link a DLL directly
+    else
+      f = {["-l" regexprep(a(end).name, '^lib|\.a$', "")]};
+    endif
+  else
+    f = {"-lmosek64", ["-Wl,-rpath," libdir]};
+  endif
 endfunction
 
 function tf = is_writable_dir (d)
@@ -156,9 +205,9 @@ endfunction
 ## numeric #defines in mosek.h (first occurrence of each name wins)
 function write_symbcon (header, out)
   txt = fileread (header);
-  [s1, t1] = regexp (txt, '^[ \t]+(MSK_[A-Z0-9_]+)[ \t]*=[ \t]*(-?[0-9]+),?[ \t]*$', ...
+  [s1, t1] = regexp (txt, '^[ \t]+(MSK_[A-Z0-9_]+)[ \t]*=[ \t]*(-?[0-9]+),?[ \t\r]*$', ...
                      "start", "tokens", "lineanchors");
-  [s2, t2] = regexp (txt, '^#define[ \t]+(MSK_[A-Z0-9_]+)[ \t]+(-?[0-9][0-9.eE+-]*)[ \t]*$', ...
+  [s2, t2] = regexp (txt, '^#define[ \t]+(MSK_[A-Z0-9_]+)[ \t]+(-?[0-9][0-9.eE+-]*)[ \t\r]*$', ...
                      "start", "tokens", "lineanchors");
   [~, order] = sort ([s1, s2]);
   toks = [t1, t2](order);

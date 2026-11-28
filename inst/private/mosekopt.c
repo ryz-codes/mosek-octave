@@ -22,11 +22,13 @@
  * Old-style cones (prob.cones) are converted to affine conic constraints; their duals are reported
  * in snx (= F' * doty), as MATLAB's mosekopt does.
  *
- * Build: make -C src   (or pkg install; see README.md)
+ * Built by mosekopt_build.m on the first call to mosekopt (see README.md).
  */
 #define _GNU_SOURCE
 #include <ctype.h>
+#ifndef _WIN32
 #include <dlfcn.h>
+#endif
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,9 +46,19 @@ static void cleanup(void) {
 
 /* MOSEK keeps worker threads alive after a solve. When Octave unloads this MEX file at exit (or on
  * `clear`), libmosek would be unmapped while those threads still run, crashing Octave. Pin libmosek
- * in memory with RTLD_NODELETE so it is never unloaded. */
+ * in memory (RTLD_NODELETE; GET_MODULE_HANDLE_EX_FLAG_PIN on Windows) so it is never unloaded. */
+#ifdef _WIN32
+/* declared here rather than via <windows.h>, whose macros (min, max, near, ...) leak into this file */
+__declspec(dllimport) int __stdcall GetModuleHandleExA(unsigned long flags, const char *name, void **module);
+#define MOSEKOPT_PIN_FLAGS 0x5UL /* GET_MODULE_HANDLE_EX_FLAG_PIN | GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS */
+#endif
 static void pin_mosek_library(void) {
-#if defined(RTLD_NODELETE)
+#if defined(_WIN32)
+    static int pinned = 0;
+    void *h = NULL;
+    if (pinned) return;
+    pinned = GetModuleHandleExA(MOSEKOPT_PIN_FLAGS, (const char *)(void *)&MSK_makeenv, &h) != 0;
+#elif defined(RTLD_NODELETE)
     static int pinned = 0;
     Dl_info info;
     if (pinned) return;

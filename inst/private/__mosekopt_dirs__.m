@@ -8,6 +8,9 @@ function dirs = __mosekopt_dirs__ ()
   tag = [OCTAVE_VERSION "-" __octave_config_info__("canonical_host_type")];
   here = fileparts (fileparts (mfilename ("fullpath")));
   cache = getenv ("XDG_CACHE_HOME");
+  if (isempty (cache) && ispc ())
+    cache = getenv ("LOCALAPPDATA");
+  endif
   if (isempty (cache))
     cache = fullfile (getenv ("HOME"), ".cache");
   endif

@@ -48,6 +48,7 @@ endfunction
 
 function load_mex (force)
   if (! force && exist ("__mosekopt__") == 3)
+    __mosekopt_winpath__ (fileparts (which ("__mosekopt__")));
     return;   # already on the path
   endif
   src = fullfile (fileparts (mfilename ("fullpath")), "private", "mosekopt.c");
@@ -58,6 +59,7 @@ function load_mex (force)
       f = fullfile (dirs{k}, "__mosekopt__.mex");
       [st, e] = stat (f);
       if (e == 0 && st.mtime >= t_src)
+        __mosekopt_winpath__ (dirs{k});
         addpath (dirs{k});
         return;
       endif
@@ -71,7 +73,7 @@ endfunction
 
 function tf = is_load_error (err)
   tf = any (regexp (err.message, ...
-                    '(failed to load|cannot open shared object|image not found|Library not loaded)', ...
+                    '(failed to load|cannot open shared object|image not found|Library not loaded|module could not be found)', ...
                     "once"));
   tf = tf || (strcmp (err.identifier, "Octave:undefined-function")
               && ! isempty (strfind (err.message, "__mosekopt__")));

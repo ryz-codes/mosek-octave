@@ -1,0 +1,73 @@
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  MOSEK_VERSION: 11.2.3
+
+jobs:
+  smoke:
+    # Without a MOSEK license this checks the build on first call, loading, symbcon,
+    # write/read, the solve path up to the license check, and a clean exit.
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            mosek: linux64x86.tar.bz2
+          - os: macos-latest
+            mosek: osxaarch64.tar.bz2
+          - os: windows-latest
+            mosek: win64x86.zip
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Octave (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q octave octave-dev
+      - name: Install Octave (macOS)
+        if: runner.os == 'macOS'
+        run: brew install octave
+      - name: Install Octave (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          choco install octave -y --no-progress
+          root=$(ls -d "/c/Program Files/GNU Octave"/Octave-* | sort -V | tail -1)
+          echo "$root/mingw64/bin" >> "$GITHUB_PATH"
+          echo "$root/usr/bin" >> "$GITHUB_PATH"
+
+      - name: Cache MOSEK
+        uses: actions/cache@v4
+        with:
+          path: ~/mosek
+          key: mosek-${{ env.MOSEK_VERSION }}-${{ matrix.mosek }}
+      - name: Download MOSEK
+        run: |
+          if [ ! -d ~/mosek ]; then
+            url=https://download.mosek.com/stable/$MOSEK_VERSION/mosektools${{ matrix.mosek }}
+            curl -sSfL -o "$RUNNER_TEMP/m" "$url"
+            cd ~
+            case "${{ matrix.mosek }}" in
+              *.zip) unzip -q "$RUNNER_TEMP/m" ;;
+              *) tar xjf "$RUNNER_TEMP/m" ;;
+            esac
+          fi
+          ls ~/mosek/*/tools/platform
+
+      - name: Octave version
+        run: octave-cli --version | head -1
+      - name: Smoke test
+        run: octave-cli --norc ci/smoke.m
+      - name: Second session reuses the build and exits cleanly
+        run: |
+          for i in 1 2 3 4 5; do
+            octave-cli --norc --eval "addpath('inst'); r = mosekopt('version'); assert(r == 0)" 2>&1 | tee out.txt
+            if grep -q compiling out.txt; then echo "rebuilt unexpectedly"; exit 1; fi
+          done
