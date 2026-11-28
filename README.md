@@ -57,7 +57,7 @@ file against your MOSEK installation. This takes a few seconds and prints:
 
 ```
 mosekopt: compiling the MEX file against MOSEK in /home/you/mosek/11.2/tools/platform/linux64x86 ...
-mosekopt: built .../mosekopt-0.3.0/build/8.4.0-x86_64-pc-linux-gnu/__mosekopt__.mex
+mosekopt: built .../mosekopt-0.3.1/build/8.4.0-x86_64-pc-linux-gnu/__mosekopt__.mex
 ```
 
 Later calls and later sessions reuse the compiled file. The order of the two steps does not
@@ -187,13 +187,14 @@ exponential cone, MILP, MIQP and MISOCP.
 |---|---|---|---|---|
 | Ubuntu 24.04, aarch64 | 8.4 | 11.2.3 | 56/56 | all pass |
 | Ubuntu 22.04, x86_64 | 11.3 | 11.2.3 | 56/56 | all pass |
+| macOS 13.4, Apple silicon | 9.4 (conda-forge) | 11.2.3 | 56/56 | all pass |
 
 Continuous integration builds the package on every push, using the latest Octave on Ubuntu
 (x86_64), macOS (Apple silicon) and Windows (x86_64). It runs the checks that need no MOSEK
 license: compile on first call, load, `version`, `symbcon`, a `write`/`read` round trip, the
 solve path up to MOSEK's license check, reuse of the build in a new session, and a clean exit.
-Without a license, CI cannot solve problems, so solving on macOS and Windows has not been
-tested yet. Reports from users with a license are welcome.
+Without a license, CI cannot solve problems, so solving on Windows has not been tested yet.
+Reports from Windows users with a license are welcome.
 
 ## Troubleshooting
 
@@ -204,8 +205,10 @@ tested yet. Reports from users with a license are welcome.
   with it, along with your Octave and MOSEK versions.
 - **License errors (`rcode` 1000–1028):** put `mosek.lic` in `~/mosek/`, or point the
   `MOSEKLM_LICENSE_FILE` environment variable at it.
-- **Octave from conda-forge:** its `mkoctfile` may refer to a compiler that does not exist on
-  your machine. Use a distribution or source build of Octave instead.
+- **Octave from conda-forge:** the build removes the NUL bytes that conda-forge stores in some
+  compiler flags, which made `clang` fail with `no input files` on macOS. On Linux, its
+  `mkoctfile` may refer to a compiler that does not exist on your machine; use a distribution or
+  source build of Octave there.
 - **Windows: `The specified module could not be found`:** the MEX cannot find MOSEK's DLLs.
   Check that MOSEK's `bin` directory still exists, or rebuild with
   `mosekopt_build('C:\path\to\mosek')`.

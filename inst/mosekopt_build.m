@@ -52,11 +52,13 @@ function mexfile = mosekopt_build (mosek)
   fflush (stdout);
   tmp = tempname (outdir, "build-");
   mkdir (tmp);
+  cleaned = {};
   unwind_protect
     write_symbcon (fullfile (incdir, "mosek.h"), fullfile (tmp, "symbcon.h"));
     tmpmex = fullfile (tmp, "__mosekopt__.mex");
     args = [{"--mex", "-O2", ["-I" tmp], ["-I" incdir], srcfile, "-o", tmpmex, ["-L" libdir]}, ...
             link_flags(libdir)];
+    cleaned = clean_build_flags ();
     [out, status] = mkoctfile (args{:});
     if (status != 0 || ! exist (tmpmex, "file"))
       error ("mosekopt_build: compilation failed:\n%s", out);
@@ -80,6 +82,7 @@ function mexfile = mosekopt_build (mosek)
               "(If it is in use, restart Octave and run mosekopt_build again.)"], mexfile, msg);
     endif
   unwind_protect_cleanup
+    cellfun (@unsetenv, cleaned);
     confirm_recursive_rmdir (false, "local");
     if (exist (tmp, "dir"))
       rmdir (tmp, "s");
@@ -185,6 +188,35 @@ function f = link_flags (libdir)
   else
     f = {"-lmosek64", ["-Wl,-rpath," libdir]};
   endif
+endfunction
+
+## conda-forge's Octave stores some of mkoctfile's build flags with NUL bytes in them, which
+## makes the compiler fail ("clang: error: no input files").  Pass NUL-free copies of those
+## flags through the environment, which mkoctfile reads first.  Returns the variables set.
+function cleaned = clean_build_flags ()
+  vars = {"ALL_CFLAGS", "ALL_CXXFLAGS", "ALL_FFLAGS", "ALL_LDFLAGS", "BLAS_LIBS", "CC", ...
+          "CFLAGS", "CPICFLAG", "CPPFLAGS", "CXX", "CXXFLAGS", "CXXLD", "CXXPICFLAG", ...
+          "DL_LDFLAGS", "F77", "F77_INTEGER8_FLAG", "FFLAGS", "FPICFLAG", "INCFLAGS", ...
+          "INCLUDEDIR", "LAPACK_LIBS", "LDFLAGS", "LD_STATIC_FLAG", "LIBDIR", "LIBOCTAVE", ...
+          "LIBOCTINTERP", "OCTAVE_LINK_DEPS", "OCTAVE_LINK_OPTS", "OCTAVE_LIBS", ...
+          "OCTINCLUDEDIR", "OCTLIBDIR", "OCT_LINK_DEPS", "OCT_LINK_OPTS", "RDYNAMIC_FLAG", ...
+          "SPECIAL_MATH_LIB", "XTRA_CFLAGS", "XTRA_CXXFLAGS"};
+  cleaned = {};
+  for k = 1:numel (vars)
+    if (! isempty (getenv (vars{k})))
+      continue;   # set by the user: leave it alone
+    endif
+    try
+      v = mkoctfile ("-p", vars{k});
+    catch
+      continue;
+    end_try_catch
+    if (any (v == char (0)))
+      v = strtrim (regexprep (strrep (v, char (0), " "), '\s+', " "));
+      setenv (vars{k}, v);
+      cleaned{end+1} = vars{k};
+    endif
+  endfor
 endfunction
 
 function tf = is_writable_dir (d)

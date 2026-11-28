@@ -17,6 +17,15 @@ function nfail = mosekopt_test ()
   nfail += !check("version", r == 0 && isfield(res, 'version') && res.version.major >= 10, "");
   nfail += !check("symbcon", res.symbcon.MSK_CT_QUAD == 0 && res.symbcon.MSK_RES_OK == 0, "");
 
+  ## every remaining check solves a problem, which needs a working MOSEK license
+  [r, res] = mosekopt('minimize echo(0)', struct('c', 1, 'a', sparse(0, 1), 'blx', 0, 'bux', 1));
+  if (r != 0)
+    nfail += !check("solve a trivial LP", false, [res.rcodestr ": " res.rmsg]);
+    printf("\nMOSEK cannot solve (rcode %d); check the license (~/mosek/mosek.lic). Stopping.\n", r);
+    printf("\n%d failure(s)\n", nfail);
+    return;
+  endif
+
   printf("LP: min -x1-2x2  s.t. x1+x2<=4, x1+3x2<=6, x>=0   (opt x=(3,1), obj -5)\n");
   clear prob; prob.c = [-1; -2]; prob.a = sparse([1 1; 1 3]);
   prob.blc = [-inf; -inf]; prob.buc = [4; 6]; prob.blx = [0; 0]; prob.bux = [inf; inf];
