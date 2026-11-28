@@ -32,14 +32,15 @@ for MATLAB* manual.
 
 | | |
 |---|---|
-| GNU Octave | 6 or later, with `mkoctfile` (Debian/Ubuntu: `sudo apt install octave octave-dev`) |
+| GNU Octave | 6 or later, with its development files (`mkoctfile`). Debian/Ubuntu: `sudo apt install octave octave-dev`; Fedora: `sudo dnf install octave octave-devel`; macOS: `brew install octave` |
+| C compiler | the one `mkoctfile` uses (gcc or clang; on macOS, `xcode-select --install`) |
 | MOSEK | 10 or later (tested with 11.2), plus a license; [academic licenses are free](https://www.mosek.com/products/academic-licenses/) |
-| Compiler | the C compiler that `mkoctfile` uses (gcc or clang) |
 
 ## Install
 
 1. [Download MOSEK](https://www.mosek.com/downloads/) and unpack it into `~/mosek`, the default
-   location. Put your license file at `~/mosek/mosek.lic`.
+   location (you get e.g. `~/mosek/11.2/tools/platform/linux64x86/`). Put your license file at
+   `~/mosek/mosek.lic`.
 2. In Octave:
 
    ```octave
@@ -48,19 +49,54 @@ for MATLAB* manual.
    mosekopt_test()          % 56 checks; expect "0 failure(s)"
    ```
 
-If MOSEK is installed somewhere else, tell the build where it is before running `pkg install`:
+That's it. **There is no separate build step.** The first call to `mosekopt` compiles the MEX
+file against your MOSEK installation. This takes a few seconds and prints:
 
-```octave
-setenv('MOSEK_PLATFORM', '/opt/mosek/11.2/tools/platform/linux64x86')   % the platform directory
-% or
-setenv('MOSEK_HOME', '/opt/mosek')                                       % the MOSEK root
+```
+mosekopt: compiling the MEX file against MOSEK in /home/you/mosek/11.2/tools/platform/linux64x86 ...
+mosekopt: built .../mosekopt-0.2.0/build/8.4.0-x86_64-pc-linux-gnu/__mosekopt__.mex
 ```
 
-**Building by hand:** clone the repository, then run `make -C src` and, in Octave,
-`addpath src inst`.
+Later calls and later sessions reuse the compiled file. The order of the two steps does not
+matter either: you can install the package before MOSEK.
 
-**After upgrading Octave or MOSEK, rebuild.** The build generates the `symbcon` table from the
-installed `mosek.h` and records the absolute path of the MOSEK library.
+**Without `pkg`:** clone the repository and add `inst/` to the path, for example in
+`~/.octaverc`:
+
+```octave
+addpath('/path/to/mosek-octave/inst')
+```
+
+### How the build works
+
+`mosekopt_build()` is what the first call runs. You can also call it yourself.
+
+1. **Find MOSEK.** It looks at `MOSEK_PLATFORM` (a `tools/platform/<platform>` directory), then
+   `MOSEK_HOME`, `~/mosek` and `/opt/mosek` (each a MOSEK root, newest version first).
+2. **Generate the constants table.** It reads `mosek.h` and writes the table that
+   `mosekopt('symbcon')` returns, so the constants always match your MOSEK version.
+3. **Compile.** It runs `mkoctfile --mex` on `inst/private/mosekopt.c`, links `libmosek64`, and
+   records MOSEK's library directory in the MEX file (rpath), so no `LD_LIBRARY_PATH` is needed.
+4. **Save the result** in a directory specific to the Octave version: `build/<octave version>-<host>/`
+   inside the package if that is writable, otherwise `~/.cache/mosekopt-octave/` (or under
+   `$XDG_CACHE_HOME`).
+
+A new Octave version gets its own build automatically. The package also rebuilds by itself when
+its C source is updated, and when the MOSEK library it was built against has moved or been
+deleted. To build against a particular MOSEK, or to force a rebuild after upgrading MOSEK in
+place:
+
+```octave
+mosekopt_build()                                              % rebuild, finding MOSEK as above
+mosekopt_build('/opt/mosek')                                  % a MOSEK root
+mosekopt_build('/opt/mosek/11.2/tools/platform/linux64x86')   % or a platform directory
+```
+
+If you call `mosekopt_build` in a session that has already used `mosekopt`, restart Octave (or
+run `clear __mosekopt__`) to load the new build.
+
+**Shared installations:** after a system-wide `pkg install -global`, run `mosekopt_build()` once
+as the administrator. The build then lands inside the package, where every user finds it.
 
 ## Using it with YALMIP
 
@@ -143,28 +179,31 @@ exponential cone, MILP, MIQP and MISOCP.
 
 | Platform | Octave | MOSEK | `mosekopt_test` | `yalmiptest` (MOSEK classes) |
 |---|---|---|---|---|
-| Ubuntu 24.04, aarch64 | 8.4 | 11.2.3 | 56/56 | all pass |
-| Ubuntu 22.04, x86_64 | 11.3 | 11.2.3 | 56/56 | all pass |
+| Ubuntu 24.04, aarch64 | 8.4 | 11.2.3 | 56/56 (0.2.0) | all pass |
+| Ubuntu 22.04, x86_64 | 11.3 | 11.2.3 | 56/56 (0.1.0) | all pass |
 
-macOS and Windows have not been tested. Reports and fixes are welcome.
+The x86_64 row was tested with version 0.1.0, before the build moved to the first call. macOS\nhas not been tested; the build is written for it, and reports are welcome. Windows is not\nsupported yet.
 
 ## Troubleshooting
 
-- **`MOSEK not found` during the build:** set `MOSEK_PLATFORM` or `MOSEK_HOME`, as described under
-  [Install](#install).
+- **`MOSEK not found`:** install MOSEK into `~/mosek`, or call `mosekopt_build('/path/to/mosek')`.
+- **`mkoctfile` missing, or `mex.h` not found:** install Octave's development package
+  (`octave-dev` or `octave-devel`).
+- **Compilation fails:** `mosekopt_build()` prints the compiler output. Please open an issue
+  with it, along with your Octave and MOSEK versions.
 - **License errors (`rcode` 1000–1028):** put `mosek.lic` in `~/mosek/`, or point the
   `MOSEKLM_LICENSE_FILE` environment variable at it.
-- **`symbcon` names missing, or MOSEK fails to load after an upgrade:** rebuild the package.
 - **Octave from conda-forge:** its `mkoctfile` may refer to a compiler that does not exist on
   your machine. Use a distribution or source build of Octave instead.
+- **Windows:** not supported yet.
 
 ## Implementation notes
 
-- **Single file.** The whole interface is `src/mosekopt.c`. It reads the MATLAB-style `prob` and
+- **Layout.** `inst/mosekopt.m` is a thin front end that carries the help text, builds on the
+  first call and dispatches to the compiled `__mosekopt__.mex`. `inst/mosekopt_build.m` builds it.
+- **Single C file.** The whole interface is `inst/private/mosekopt.c`. It reads the MATLAB-style `prob` and
   `param` structs, builds an `MSKtask`, optimizes, and returns `res` in the layout of MATLAB's
   `mosekopt`. It runs inside the Octave process, with no extra processes or communication.
-- **Generated table.** `symbcon` is generated at build time from the installed `mosek.h`, so it
-  always matches your MOSEK version.
 - **Library pinning.** MOSEK keeps worker threads alive between solves. The MEX pins the MOSEK
   library in memory (`RTLD_NODELETE`), so that Octave can unload the MEX at exit without
   crashing.

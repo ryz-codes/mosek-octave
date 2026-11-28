@@ -1,4 +1,4 @@
 *.mex
 *.o
 *.oct
-src/symbcon.h
+inst/build/

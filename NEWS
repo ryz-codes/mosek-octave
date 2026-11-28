@@ -1,3 +1,13 @@
+Summary of important user-visible changes for mosekopt 0.2.0:
+-------------------------------------------------------------
+
+ ** No separate build step: the first call to mosekopt compiles the MEX file against the
+    installed MOSEK, caches it per Octave version, and rebuilds when the source changes or
+    MOSEK moves.  New function mosekopt_build to rebuild by hand or choose a MOSEK
+    installation.  pkg install no longer needs make, awk or MOSEK at install time.
+
+ ** mosekopt now has help text (help mosekopt).
+
 Summary of important user-visible changes for mosekopt 0.1.0:
 -------------------------------------------------------------
 

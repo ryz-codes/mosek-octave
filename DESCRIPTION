@@ -1,6 +1,6 @@
 Name: mosekopt
-Version: 0.1.0
-Date: 2026-11-26
+Version: 0.2.0
+Date: 2026-11-27
 Author: Richard Y. Zhang
 Maintainer: Richard Y. Zhang
 Title: MOSEK interface (mosekopt) for GNU Octave
@@ -10,8 +10,8 @@ Description: MOSEK's MATLAB function mosekopt for GNU Octave, as a MEX file on
  mixed-integer problems, read/write, status keys, sensitivity analysis, callbacks and
  the helper functions msklpopt, mskqpopt, mskoptimset and mskoptimget, plus opt-in
  Optimization Toolbox compatible linprog, quadprog, intlinprog, lsqlin and lsqnonneg.
- Existing mosekopt code and YALMIP run unchanged. Requires a MOSEK installation and
- license.
+ The MEX file is compiled on first use. Existing mosekopt code and YALMIP run
+ unchanged. Requires a MOSEK installation and license.
 Depends: octave (>= 6.0.0)
 Categories: Optimization
 License: BSD-2-Clause
