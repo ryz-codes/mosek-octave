@@ -73,9 +73,15 @@ optimize(F, -x(3), sdpsettings('solver', 'mosek', 'verbose', 0));
 value(x)
 ```
 
-YALMIP releases from 2026 fail to detect any solver under Octave, because Octave returns an empty
-`version('-release')`. The fix is in [YALMIP PR #1580](https://github.com/yalmip/YALMIP/pull/1580).
-Until that is merged, apply the one-line change to `solvers/definesolvers.m` by hand.
+YALMIP R20250626 and earlier releases back to 2024 crash in solver detection under Octave,
+because Octave returns an empty `version('-release')`. This is fixed by
+[YALMIP PR #1580](https://github.com/yalmip/YALMIP/pull/1580), which has been merged into YALMIP's
+`develop` branch. Until a release includes the fix, use the `develop` branch:
+
+```octave
+% download https://github.com/yalmip/YALMIP/archive/refs/heads/develop.zip, unzip it, then
+addpath(genpath('/path/to/YALMIP-develop'))
+```
 
 ## What is supported
 
