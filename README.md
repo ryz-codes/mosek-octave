@@ -1,5 +1,6 @@
 # mosekopt for GNU Octave
 
+[![CI](https://github.com/ryz-codes/mosek-octave/actions/workflows/ci.yml/badge.svg)](https://github.com/ryz-codes/mosek-octave/actions/workflows/ci.yml)
 [![License: BSD-2-Clause](https://img.shields.io/badge/license-BSD--2--Clause-blue.svg)](COPYING)
 ![Octave ≥ 6](https://img.shields.io/badge/Octave-%E2%89%A5%206-0790c0.svg)
 ![MOSEK ≥ 10](https://img.shields.io/badge/MOSEK-%E2%89%A5%2010-d92b2b.svg)
@@ -32,15 +33,17 @@ for MATLAB* manual.
 
 | | |
 |---|---|
-| GNU Octave | 6 or later, with its development files (`mkoctfile`). Debian/Ubuntu: `sudo apt install octave octave-dev`; Fedora: `sudo dnf install octave octave-devel`; macOS: `brew install octave` |
-| C compiler | the one `mkoctfile` uses (gcc or clang; on macOS, `xcode-select --install`) |
+| GNU Octave | 6 or later, with its development files (`mkoctfile`). Debian/Ubuntu: `sudo apt install octave octave-dev`; Fedora: `sudo dnf install octave octave-devel`; macOS: `brew install octave`; Windows: the [installer from octave.org](https://octave.org/download), which includes everything |
+| C compiler | the one `mkoctfile` uses: gcc on Linux, clang on macOS (`xcode-select --install`). The Windows installer bundles its own gcc. |
 | MOSEK | 10 or later (tested with 11.2), plus a license; [academic licenses are free](https://www.mosek.com/products/academic-licenses/) |
 
 ## Install
 
 1. [Download MOSEK](https://www.mosek.com/downloads/) and unpack it into `~/mosek`, the default
    location (you get e.g. `~/mosek/11.2/tools/platform/linux64x86/`). Put your license file at
-   `~/mosek/mosek.lic`.
+   `~/mosek/mosek.lic`. On Windows, either run MOSEK's installer (it installs into
+   `C:\Program Files\Mosek`) or unpack the zip into `%USERPROFILE%\mosek`. The license goes in
+   `%USERPROFILE%\mosek\mosek.lic`.
 2. In Octave:
 
    ```octave
@@ -54,7 +57,7 @@ file against your MOSEK installation. This takes a few seconds and prints:
 
 ```
 mosekopt: compiling the MEX file against MOSEK in /home/you/mosek/11.2/tools/platform/linux64x86 ...
-mosekopt: built .../mosekopt-0.2.0/build/8.4.0-x86_64-pc-linux-gnu/__mosekopt__.mex
+mosekopt: built .../mosekopt-0.3.0/build/8.4.0-x86_64-pc-linux-gnu/__mosekopt__.mex
 ```
 
 Later calls and later sessions reuse the compiled file. The order of the two steps does not
@@ -72,14 +75,17 @@ addpath('/path/to/mosek-octave/inst')
 `mosekopt_build()` is what the first call runs. You can also call it yourself.
 
 1. **Find MOSEK.** It looks at `MOSEK_PLATFORM` (a `tools/platform/<platform>` directory), then
-   `MOSEK_HOME`, `~/mosek` and `/opt/mosek` (each a MOSEK root, newest version first).
+   `MOSEK_HOME`, `~/mosek` and `/opt/mosek`, and on Windows `%USERPROFILE%\mosek` and
+   `C:\Program Files\Mosek` (each a MOSEK root, newest version first).
 2. **Generate the constants table.** It reads `mosek.h` and writes the table that
    `mosekopt('symbcon')` returns, so the constants always match your MOSEK version.
-3. **Compile.** It runs `mkoctfile --mex` on `inst/private/mosekopt.c`, links `libmosek64`, and
-   records MOSEK's library directory in the MEX file (rpath), so no `LD_LIBRARY_PATH` is needed.
+3. **Compile.** It runs `mkoctfile --mex` on `inst/private/mosekopt.c` and links MOSEK's library.
+   On Linux and macOS it records MOSEK's library directory in the MEX file (rpath), so no
+   `LD_LIBRARY_PATH` is needed. Windows has no rpath, so it records the directory in a file next
+   to the MEX, and `mosekopt` adds it to `PATH` before loading the MEX.
 4. **Save the result** in a directory specific to the Octave version: `build/<octave version>-<host>/`
    inside the package if that is writable, otherwise `~/.cache/mosekopt-octave/` (or under
-   `$XDG_CACHE_HOME`).
+   `$XDG_CACHE_HOME`; `%LOCALAPPDATA%\mosekopt-octave` on Windows).
 
 A new Octave version gets its own build automatically. The package also rebuilds by itself when
 its C source is updated, and when the MOSEK library it was built against has moved or been
@@ -179,10 +185,15 @@ exponential cone, MILP, MIQP and MISOCP.
 
 | Platform | Octave | MOSEK | `mosekopt_test` | `yalmiptest` (MOSEK classes) |
 |---|---|---|---|---|
-| Ubuntu 24.04, aarch64 | 8.4 | 11.2.3 | 56/56 (0.2.0) | all pass |
-| Ubuntu 22.04, x86_64 | 11.3 | 11.2.3 | 56/56 (0.1.0) | all pass |
+| Ubuntu 24.04, aarch64 | 8.4 | 11.2.3 | 56/56 | all pass |
+| Ubuntu 22.04, x86_64 | 11.3 | 11.2.3 | 56/56 | all pass |
 
-The x86_64 row was tested with version 0.1.0, before the build moved to the first call. macOS\nhas not been tested; the build is written for it, and reports are welcome. Windows is not\nsupported yet.
+Continuous integration builds the package on every push, using the latest Octave on Ubuntu
+(x86_64), macOS (Apple silicon) and Windows (x86_64). It runs the checks that need no MOSEK
+license: compile on first call, load, `version`, `symbcon`, a `write`/`read` round trip, the
+solve path up to MOSEK's license check, reuse of the build in a new session, and a clean exit.
+Without a license, CI cannot solve problems, so solving on macOS and Windows has not been
+tested yet. Reports from users with a license are welcome.
 
 ## Troubleshooting
 
@@ -195,7 +206,9 @@ The x86_64 row was tested with version 0.1.0, before the build moved to the firs
   `MOSEKLM_LICENSE_FILE` environment variable at it.
 - **Octave from conda-forge:** its `mkoctfile` may refer to a compiler that does not exist on
   your machine. Use a distribution or source build of Octave instead.
-- **Windows:** not supported yet.
+- **Windows: `The specified module could not be found`:** the MEX cannot find MOSEK's DLLs.
+  Check that MOSEK's `bin` directory still exists, or rebuild with
+  `mosekopt_build('C:\path\to\mosek')`.
 
 ## Implementation notes
 
@@ -205,7 +218,7 @@ The x86_64 row was tested with version 0.1.0, before the build moved to the firs
   `param` structs, builds an `MSKtask`, optimizes, and returns `res` in the layout of MATLAB's
   `mosekopt`. It runs inside the Octave process, with no extra processes or communication.
 - **Library pinning.** MOSEK keeps worker threads alive between solves. The MEX pins the MOSEK
-  library in memory (`RTLD_NODELETE`), so that Octave can unload the MEX at exit without
+  library in memory (`RTLD_NODELETE`, or `GetModuleHandleEx` with the pin flag on Windows), so that Octave can unload the MEX at exit without
   crashing.
 - **Sensitivity signs.** Sensitivity results are passed through exactly as the MOSEK C API
   returns them, which matches MOSEK's Python API.

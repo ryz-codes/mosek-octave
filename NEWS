@@ -1,3 +1,11 @@
+Summary of important user-visible changes for mosekopt 0.3.0:
+-------------------------------------------------------------
+
+ ** Windows support (Octave for Windows, MOSEK win64x86).  MOSEK is also looked for in
+    %USERPROFILE%\mosek and C:\Program Files\Mosek.
+
+ ** Continuous integration on Linux, macOS and Windows.
+
 Summary of important user-visible changes for mosekopt 0.2.0:
 -------------------------------------------------------------
 

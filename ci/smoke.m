@@ -27,4 +27,4 @@ if (licensed)
   fails += ! check (norm (res.sol.itr.xx - [3; 1]) < 1e-6, "solution");
 endif
 printf ("%d failure(s)\n", fails);
-exit (fails > 0);
+exit (double (fails > 0));
